@@ -1,46 +1,80 @@
-# Fase 4: Separação, Balanceamento e Escalonamento Seguro
+# Detalhamento do Pré-processamento de Dados (Fase 4)
 
-A Fase 4 do pipeline preditivo de Churn aborda a preparação técnica das variáveis para os algoritmos de Machine Learning. Ela engloba a codificação de categorias, divisão estratificada de dados, balanceamento de classes e normalização de escalas.
-
-Abaixo está o detalhamento teórico de cada etapa e seus respectivos cuidados técnicos:
+Este documento explica detalhadamente **o que foi feito** e **como foi implementado em código** para cada um dos 4 tópicos da **Fase 4** (Separação, Balanceamento e Escalonamento Seguro) no pipeline preditivo de Churn.
 
 ---
 
-### 1. Codificação de Variáveis Categóricas (Encoding)
+### Tópico 1: Codificação de Variáveis Categóricas (Encoding)
 
-Os algoritmos de aprendizado de máquina necessitam de entradas puramente numéricas para realizar cálculos matemáticos.
-* **Técnica adotada**: **One-Hot Encoding** (Codificação One-Hot) para as colunas categóricas (`PreferredLoginDevice`, `PreferredPaymentMode`, `Gender`, `PreferedOrderCat` e `MaritalStatus`).
-* **Como funciona**: Para cada categoria distinta de uma coluna de texto, é criada uma nova coluna binária (0 ou 1). Isso evita atribuir uma ordem de importância artificial que ocorreria caso usássemos números crescentes (como 1, 2, 3) para categorias sem hierarquia.
-* **Limpeza**: A coluna `CustomerID` é descartada nesta fase, por ser apenas um identificador de banco de dados sem poder preditivo.
-
----
-
-### 2. Divisão Estratificada (Train/Test Split)
-
-A base de dados será dividida em duas partes distintas:
-* **Conjunto de Treino (80%)**: Utilizado para o ajuste de pesos e treinamento dos parâmetros dos modelos.
-* **Conjunto de Teste (20%)**: Reservado e mantido totalmente isolado. Servirá como simulação de novos dados de produção para medir a capacidade real de generalização dos modelos.
-* **Estratificação (`stratify=y`)**: Crucial para manter a proporção da variável alvo. Se a base de dados original possui ~16,8% de casos de Churn, a estratificação força que tanto os dados de treino quanto os de teste contenham exatamente essa proporção de 16,8%, prevenindo partições sem exemplos da classe positiva.
-
----
-
-### 3. Balanceamento de Classes (SMOTE)
-
-* **O Problema**: A classe alvo (`Churn = 1`) é minoritária. Um modelo treinado em dados desbalanceados aprenderá muito a prever a classe majoritária (`Churn = 0`) e falhará gravemente em detectar o churn de fato.
-* **A Técnica**: **SMOTE** (Synthetic Minority Over-sampling Technique). Ela cria instâncias sintéticas (artificiais) da classe minoritária com base na vizinhança geométrica de exemplos existentes de Churn.
-* **Regra de Ouro (Prevenção de Data Leakage)**: O SMOTE deve ser aplicado **estritamente nos dados de Treino**. Se aplicado antes do split (no conjunto completo), informações dos dados de teste vazarão para os dados de treino através dos vizinhos sintéticos gerados, mascarando o desempenho e gerando um otimismo falso nas métricas de validação.
+* **O que foi feito**: 
+  Modelos matemáticos não aceitam texto diretamente como entrada (ex: "Mobile Phone", "Male", "Married"). Convertemos essas categorias em representações numéricas binárias (0 e 1) e removemos a coluna identificadora `CustomerID`, que por ser um sequencial numérico incremental, não ajuda a prever o comportamento de Churn do cliente.
+* **Como foi feito (no código)**:
+  Usamos o método `pd.get_dummies` do Pandas:
+  ```python
+  X = df.drop(columns=['CustomerID', 'Churn'], errors='ignore')
+  y = df['Churn']
+  categorical_cols = ['PreferredLoginDevice', 'PreferredPaymentMode', 'Gender', 'PreferedOrderCat', 'MaritalStatus']
+  X_encoded = pd.get_dummies(X, columns=categorical_cols, drop_first=True, dtype=int)
+  ```
+  - **`drop_first=True`**: Remove a primeira coluna criada de cada categoria (ex: se temos "Masculino" e "Feminino", basta termos a coluna `Gender_Male`: se for 1, é Homem; se for 0, é Mulher). Isso reduz a redundância estatística (multicolinearidade).
+  - **`dtype=int`**: Garante que o Pandas crie as colunas como números inteiros `0` e `1` (em vez do formato booleano `True` e `False`), o que é melhor interpretado pelas bibliotecas do Scikit-Learn.
 
 ---
 
-### 4. Escalonamento Seguro (Normalização)
+### Tópico 2: Divisão Estratificada (Train/Test Split)
 
-A necessidade de escalonar os dados difere de acordo com a matemática de cada algoritmo:
+* **O que foi feito**:
+  Dividimos nossa base para termos dados separados para **treinar** o modelo (80% da base) e dados para **testar** se ele realmente aprendeu (20% da base), garantindo que a proporção de churn (~16,8%) fosse idêntica em ambos os pedaços.
+* **Como foi feito (no código)**:
+  Usamos a função `train_test_split` do módulo `sklearn.model_selection`:
+  ```python
+  from sklearn.model_selection import train_test_split
+  X_train, X_test, y_train, y_test = train_test_split(
+      X_encoded, y, test_size=0.20, random_state=42, stratify=y
+  )
+  ```
+  - **`test_size=0.20`**: Separa exatamente 20% para a validação final (teste).
+  - **`random_state=42`**: É uma semente de aleatoriedade fixa. Ela garante que toda vez que executarmos esse código, o corte nos dados será exatamente o mesmo (garantindo reprodutibilidade).
+  - **`stratify=y`**: **O parâmetro mais importante**. Ele diz ao Python para manter a mesma taxa de Churn em ambas as bases. Se não usássemos, corríamos o risco de colocar quase todos os clientes que cancelaram (classe 1) apenas na base de teste ou apenas na de treino por sorteio puro.
 
-#### A. Para o KNN (K-Nearest Neighbors) — Obrigatório
-* O KNN calcula a distância Euclidiana entre pontos no espaço de variáveis. Variáveis com grandes magnitudes (ex: `CashbackAmount` que chega a centenas) dominariam o cálculo de distância sobre variáveis com magnitudes pequenas (ex: `SatisfactionScore` que vai de 1 a 5).
-* **Solução**: Uso do **`StandardScaler`** para normalizar as variáveis contínuas (média = 0, desvio padrão = 1).
-* **Segurança**: Faz-se o `fit_transform` apenas no treino balanceado para aprender os parâmetros de média/desvio e aplica-se apenas `transform` no teste, evitando vazamento de parâmetros de escala do teste para o treino.
+---
 
-#### B. Para a Árvore de Decisão — Dispensável
-* As árvores de decisão segmentam os dados fazendo cortes ordenados em features isoladas (ex: `Feature <= Limiar`). 
-* Como as partições dependem apenas da ordenação dos valores e não de distâncias geométricas ou escalas multidimensionais, o algoritmo é imune à diferença de escala entre colunas. Portanto, a Árvore de Decisão será treinada **sem a necessidade de escalonamento**.
+### Tópico 3: Balanceamento de Classes (SMOTE)
+
+* **O que foi feito**:
+  Como temos muito mais clientes ativos (classe 0) do que cancelados (classe 1), criamos dados sintéticos (falsos clientes de comportamento similar baseado em vizinhos geométricos) para equilibrar a base de treino em 50% de ativos e 50% de cancelados.
+* **Como foi feito (no código)**:
+  Importamos a biblioteca `imblearn` (especializada em dados desbalanceados):
+  ```python
+  from imblearn.over_sampling import SMOTE
+  smote = SMOTE(random_state=42)
+  X_train_bal, y_train_bal = smote.fit_resample(X_train, y_train)
+  ```
+  - **`fit_resample`**: Analisa a classe minoritária e gera cópias combinadas dela, devolvendo as novas tabelas balanceadas (`X_train_bal` e `y_train_bal`).
+  - **Proteção**: Esse comando foi rodado **estritamente sobre os dados de treino (`X_train`)**. O conjunto `X_test` foi mantido desbalanceado (como é o mundo real) para servir como validação fidedigna. Fazer o SMOTE antes de dividir a base causaria vazamento de dados (*Data Leakage*), fazendo o modelo fingir um desempenho perfeito que na prática não ocorrerá.
+
+---
+
+### Tópico 4: Escalonamento Seguro (Normalização)
+
+* **O que foi feito**:
+  Colocamos todas as colunas contínuas na mesma escala matemática (média 0 e desvio padrão 1) para o modelo KNN. Criamos duas variáveis separadas: uma normalizada para o KNN e outra sem alteração (dados brutos) para a Árvore de Decisão.
+* **Como foi feito (no código)**:
+  Usamos o `StandardScaler` do módulo `sklearn.preprocessing`:
+  ```python
+  from sklearn.preprocessing import StandardScaler
+  
+  # Criamos cópias separadas dos dados
+  X_train_knn = X_train_bal.copy()
+  X_test_knn = X_test.copy()
+  
+  # Inicializamos o Scaler
+  scaler = StandardScaler()
+  
+  # Fit e Transform para o KNN
+  X_train_knn[continuous_cols] = scaler.fit_transform(X_train_bal[continuous_cols])
+  X_test_knn[continuous_cols] = scaler.transform(X_test[continuous_cols])
+  ```
+  - **`fit_transform`**: Calculou a média e desvio padrão das colunas de treino e aplicou a transformação nelas.
+  - **`transform`**: Aplicou a mesma escala calculada do treino sobre a base de teste. Não podemos recalcular a escala no teste, senão estaríamos revelando dados futuros ao modelo (outro cuidado de segurança contra Data Leakage).
+  - **Árvores sem Escalonamento**: Para o conjunto da Árvore de Decisão (`X_train_tree`), deixamos os dados brutos. A Árvore faz decisões lógicas independentes da magnitude (ex: *se Cashback > R$ 100,00*), logo, normalizar não traria nenhuma vantagem estatística.

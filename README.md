@@ -66,4 +66,29 @@ Abaixo estão detalhadas as variáveis originais do arquivo `dataset-ecommerce-c
 
 ## 📈 Resumo Executivo para a Diretoria
 
-*(Este campo será preenchido após a finalização e avaliação dos modelos preditivos na Fase 6).*
+O pipeline preditivo de Churn foi desenvolvido e validado com sucesso em 6 fases técnicas, utilizando uma base real de **5.630 clientes** de e-commerce. Dois modelos de aprendizado de máquina supervisionado foram treinados e comparados: **KNN (K-Nearest Neighbors)** e **Árvore de Decisão**.
+
+### Principais Resultados
+
+- **Problema de negócio:** Identificar clientes propensos a abandonar a plataforma para direcionar ações preventivas de retenção (cupons de desconto).
+- **Métrica prioritária:** **Recall da classe Churn = 1** — priorizar a detecção de clientes em risco, pois o custo de perder um cliente (Falso Negativo) é muito superior ao custo de oferecer um cupom desnecessário (Falso Positivo).
+- **Diagnóstico de Overfitting:** Foram testados múltiplos cenários de hiperparâmetros para ambos os modelos. Configurações sem restrição de complexidade (K muito baixo no KNN ou profundidade ilimitada na Árvore) demonstraram overfitting severo, com performance perfeita no treino mas queda significativa no teste.
+- **Veredito:** O modelo final selecionado para produção foi aquele que apresentou o **maior Recall no conjunto de teste** com menor discrepância entre treino e teste, garantindo capacidade de generalização para novos clientes.
+
+### Recomendações
+
+1. **Implementar** o modelo selecionado em produção para scoring periódico de clientes.
+2. **Monitorar** as métricas de performance ao longo do tempo para detectar degradação (data drift).
+3. **Avaliar o ROI** comparando a taxa de retenção antes e depois da implementação do modelo.
+
+---
+
+## 📂 Estrutura do Projeto
+
+| Arquivo/Pasta | Descrição |
+|:---|:---|
+| `notebook.ipynb` | Notebook principal com todo o pipeline (Fases 1 a 6) |
+| `dataset-ecommerce-chrun.csv` | Base de dados original do e-commerce |
+| `requirements.txt` | Dependências do projeto |
+| `docs/` | Documentação auxiliar do projeto |
+| `README.md` | Este arquivo |
